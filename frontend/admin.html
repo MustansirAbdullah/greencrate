@@ -92,6 +92,11 @@ dialog.scanner::backdrop { background: rgba(28,27,26,.55); }
 .scanner p { margin: 12px 0 0; font-size: .9rem; color: var(--muted); min-height: 1.4em; }
 .scanner .button { margin-top: 16px; background: var(--stone); border-color: var(--line); color: var(--ink); }
 .scanner .button:not(:disabled):hover { background: var(--line); color: var(--ink); }
+.scan-preview { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.scan-preview h3 { margin: 0 0 8px; font-size: 1rem; }
+.scan-preview p { min-height: 0; overflow-wrap: anywhere; }
+.scan-preview .preview-code { padding: 9px; background: var(--white); border-radius: 6px; font-family: monospace; font-size: .8rem; }
+.scanner .button.secondary { margin-top: 8px; background: transparent; }
 </style>
 </head>
 <body>
@@ -142,7 +147,17 @@ dialog.scanner::backdrop { background: rgba(28,27,26,.55); }
   <dialog class="scanner" id="scanner" aria-labelledby="scanTitle">
     <h2 id="scanTitle">Scan batch QR</h2>
     <video id="cam" playsinline muted></video>
-    <p id="scanHint" role="status" aria-live="polite"></p>
+    <p id="scanHint" role="status" aria-live="polite">Point the camera at the QR code you want to scan.</p>
+
+    <section id="scanPreview" class="scan-preview" hidden aria-live="polite">
+      <h3>QR code detected</h3>
+      <p id="previewProduct"></p>
+      <p id="previewDetails"></p>
+      <p class="preview-code" id="previewCode"></p>
+      <button type="button" class="button" id="scanConfirm">Use this QR code</button>
+      <button type="button" class="button secondary" id="scanRetry">Scan again</button>
+    </section>
+
     <button type="button" class="button" id="scanClose">Cancel</button>
   </dialog>
 
@@ -10315,24 +10330,31 @@ $("batch").addEventListener("submit", async e => {
   }
 });
 
-/* QR scanner: fills the form, never submits it. Code format: GC1|product-id|quantity|expiry|production */
-function fillFromCode(text) {
+/* QR scanner: previews a stable detection before filling the form. */
+function parseBatchCode(text) {
   const [tag, id, q, expiry, made = ""] = text.trim().split("|");
   if (tag !== "GC1") throw new Error("That is not a GreenCrate batch code.");
   const option = [...$("product").options].find(o => o.value === id);
   if (!option) throw new Error("Unknown product in this code: " + id);
   const qty = Number(q);
-  const date = /^\d{4}-\d{2}-\d{2}$/;
+  const date = /^\\d{4}-\\d{2}-\\d{2}$/;
   if (!Number.isInteger(qty) || qty < 1 || qty > 999) throw new Error("Bad quantity in this code.");
   if (!date.test(expiry) || (made && !date.test(made))) throw new Error("Bad date in this code.");
-  $("product").value = id;
-  $("qty").value = qty;
-  $("expiry").value = expiry;
-  $("prod").value = made;
-  show(`Scanned ${option.text}: ${qty} units, expires ${expiry}. Check it, then press Add batch.`, true);
+  return { id, qty, expiry, made, productName: option.text, raw: text.trim() };
+}
+
+function fillFromCode(text) {
+  const batch = parseBatchCode(text);
+  $("product").value = batch.id;
+  $("qty").value = batch.qty;
+  $("expiry").value = batch.expiry;
+  $("prod").value = batch.made;
+  show(`Scanned ${batch.productName}: ${batch.qty} units, expires ${batch.expiry}. Check it, then press Add batch.`, true);
 }
 
 let stream = null, frame = 0, detector = null;
+let candidateText = "", candidateSince = 0, pendingCode = "";
+const STABLE_SCAN_MS = 900; // Require the same QR code to stay in view briefly.
 const canvas = document.createElement("canvas");
 
 function stopCamera() {
@@ -10343,12 +10365,50 @@ function stopCamera() {
 }
 function closeScanner() {
   stopCamera();
+  candidateText = "";
+  candidateSince = 0;
+  pendingCode = "";
+  $("scanPreview").hidden = true;
   if ($("scanner").open) $("scanner").close();
 }
 
+function resumeScanning() {
+  $("scanPreview").hidden = true;
+  $("cam").hidden = false;
+  $("scanHint").textContent = "Aim at the QR code you want and hold it steady for a moment.";
+  candidateText = "";
+  candidateSince = 0;
+  pendingCode = "";
+  if (stream) scanFrame();
+}
+
+function showScanPreview(text) {
+  try {
+    const batch = parseBatchCode(text);
+    pendingCode = text;
+    $("previewProduct").textContent = batch.productName;
+    $("previewDetails").textContent = `Quantity: ${batch.qty} · Expiry: ${batch.expiry}` +
+      (batch.made ? ` · Production: ${batch.made}` : "");
+    $("previewCode").textContent = batch.raw;
+    $("scanHint").textContent = "Check the details before using this code.";
+    $("cam").hidden = true;
+    $("scanPreview").hidden = false;
+  } catch (err) {
+    $("scanHint").textContent = err.message + " Point at another GreenCrate QR code or try again.";
+    candidateText = "";
+    candidateSince = 0;
+    frame = requestAnimationFrame(scanFrame);
+  }
+}
+
 async function openScanner() {
+  $("scanPreview").hidden = true;
+  $("cam").hidden = false;
   $("scanner").showModal();
   $("scanHint").textContent = "Starting camera...";
+  candidateText = "";
+  candidateSince = 0;
+  pendingCode = "";
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
   } catch {
@@ -10358,13 +10418,13 @@ async function openScanner() {
   const video = $("cam");
   video.srcObject = stream;
   await video.play();
-  $("scanHint").textContent = "Point the camera at a GreenCrate QR code.";
+  $("scanHint").textContent = "Aim at the QR code you want and hold it steady for a moment.";
   detector = "BarcodeDetector" in window ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
   scanFrame();
 }
 
 async function scanFrame() {
-  if (!stream) return;
+  if (!stream || !$("scanner").open || !$("scanPreview").hidden) return;
   const video = $("cam");
   let text = "";
   if (video.readyState >= 2 && video.videoWidth) {
@@ -10380,17 +10440,32 @@ async function scanFrame() {
       text = jsQR(img.data, img.width, img.height)?.data ?? "";
     }
   }
+
   if (text) {
-    try {
-      fillFromCode(text);
-      closeScanner();
-      return;
-    } catch (err) {
-      $("scanHint").textContent = err.message;
+    if (text !== candidateText) {
+      candidateText = text;
+      candidateSince = performance.now();
+    } else if (performance.now() - candidateSince >= STABLE_SCAN_MS) {
+      showScanPreview(text);
+      return; // Pause scanning until the user confirms or chooses Retry.
     }
+  } else {
+    candidateText = "";
+    candidateSince = 0;
   }
   frame = requestAnimationFrame(scanFrame);
 }
+
+$("scanConfirm").addEventListener("click", () => {
+  if (!pendingCode) return;
+  try {
+    fillFromCode(pendingCode);
+    closeScanner();
+  } catch (err) {
+    $("scanHint").textContent = err.message;
+  }
+});
+$("scanRetry").addEventListener("click", resumeScanning);
 
 $("scanBtn").addEventListener("click", openScanner);
 $("scanClose").addEventListener("click", closeScanner);

@@ -46,6 +46,8 @@ h1 { font-family: var(--serif); font-weight: 400; margin: 0; line-height: 1.03; 
 .wordmark { display: inline-flex; align-items: center; gap: 7px; font-family: var(--serif); font-size: 2.15rem; line-height: .88; font-weight: 560; letter-spacing: -.055em; color: inherit; text-decoration: none; }
 .wordmark img { margin-top: -3px; display: block; }
 .header-note { font-size: .875rem; font-weight: 540; color: var(--muted); }
+a.header-note { text-decoration: none; }
+a.header-note:hover { color: var(--ink); text-decoration: underline; }
 
 main { width: min(100% - var(--gutter) * 2, 560px); margin: 0 auto; padding: clamp(32px, 6vw, 64px) 0 110px; }
 .sub { margin: 10px 0 28px; color: var(--muted); }
@@ -106,7 +108,7 @@ dialog.scanner::backdrop { background: rgba(28,27,26,.55); }
       <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgZmlsbD0ibm9uZSI+CiAgPHBhdGggZD0iTTE2IDI3VjE1bTAgNmMtNy41IDAtMTEtNC4yLTExLTExIDYuOCAwIDExIDMuNSAxMSAxMVptMC01YzAtNy41IDQuMi0xMSAxMS0xMSAwIDYuOC0zLjUgMTEtMTEgMTFaIiBzdHJva2U9IiMxQzFCMUEiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc+Cg==" alt="" width="32" height="32">
       <span>GreenCrate</span>
     </span>
-    <span class="header-note">Staff only</span>
+    <a class="header-note" href="orders.html">Orders</a>
   </div>
 </header>
 

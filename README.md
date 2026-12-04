@@ -167,10 +167,5 @@ Relationships: `Products.id` to `Batches.productId`, and `Batches.id` to `Orders
 ## Known limitations and future work
 
 - Approve and Cancel on the orders dashboard are not connected to the database. A real version needs an order status in DynamoDB, and cancelling must return stock.
-- The admin pages use one shared password, not individual accounts (Cognito would be the next step).
-- The store does not load in the Zen browser (cause unknown). It works in Edge and Firefox.
+- The admin pages use one shared password, not individual accounts .
 - Possible additions: barcode lookup per product, CSV upload of batches, emailed HTML reports through SES.
-
-## Team
-
-Asghar Ali (website, hosting), Mohammed Ehsan (pricing tiers, AED 20 rule), Aaron Jojo Thomas (database, batch upload), Nair Neharika (alerts, scheduling, monitoring), Mustansir Abdullah (GitHub, AWS account, deployment pipeline).

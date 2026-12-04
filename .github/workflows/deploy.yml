@@ -1,0 +1,46 @@
+name: Deploy GreenCrate
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  AWS_REGION: eu-north-1
+  BUCKET: greencrate-site-161877660095
+  DISTRIBUTION_ID: E2QL930TSJLOLO
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy website to S3
+        run: aws s3 sync frontend s3://$BUCKET
+
+      - name: Refresh CloudFront
+        run: aws cloudfront create-invalidation --distribution-id $DISTRIBUTION_ID --paths "/*"
+
+      - name: Deploy Lambda functions
+        run: |
+          deploy() {
+            FN=$1; DIR=$2
+            HANDLER=$(aws lambda get-function-configuration --function-name "$FN" --query Handler --output text)
+            rm -f "$DIR.zip"
+            if [[ "$HANDLER" == */* ]]; then
+              zip -qr "$DIR.zip" "$DIR"
+            else
+              (cd "$DIR" && zip -qr "../$DIR.zip" .)
+            fi
+            aws lambda update-function-code --function-name "$FN" --zip-file "fileb://$DIR.zip" > /dev/null
+            echo "Deployed $FN"
+          }
+          deploy GreenCrateApi backend
+          deploy GreenCrateAlerts alerts

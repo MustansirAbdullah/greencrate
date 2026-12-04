@@ -10337,7 +10337,7 @@ function parseBatchCode(text) {
   const option = [...$("product").options].find(o => o.value === id);
   if (!option) throw new Error("Unknown product in this code: " + id);
   const qty = Number(q);
-  const date = /^\\d{4}-\\d{2}-\\d{2}$/;
+  const date = /^\d{4}-\d{2}-\d{2}$/;
   if (!Number.isInteger(qty) || qty < 1 || qty > 999) throw new Error("Bad quantity in this code.");
   if (!date.test(expiry) || (made && !date.test(made))) throw new Error("Bad date in this code.");
   return { id, qty, expiry, made, productName: option.text, raw: text.trim() };

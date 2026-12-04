@@ -22,6 +22,16 @@ export async function listProducts(document) {
   };
 }
 
+export async function listOrders(document) {
+  const items = await readTable(document, tables.orders);
+  const orders = items
+    .map(item => item.receipt)
+    .filter(receipt => receipt?.id && receipt?.placedAt)
+    .sort((a, b) => b.placedAt.localeCompare(a.placedAt))
+    .slice(0, 100);
+  return { orders };
+}
+
 export async function addBatch(document, body) {
   const today = dubaiDate();
   const [products, batches] = await Promise.all([

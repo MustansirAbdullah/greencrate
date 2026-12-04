@@ -1,7 +1,7 @@
 import { connect, readTable, tables } from "./dynamodb.mjs";
 import { buildCatalog, StoreError } from "./pricing.mjs";
 import { placeOrder } from "./checkout.mjs";
-import { checkAdmin, listProducts, addBatch } from "./admin.mjs";
+import { checkAdmin, listProducts, listOrders, addBatch } from "./admin.mjs";
 
 const maxBodyBytes = 16_384;
 const { document } = connect();
@@ -41,6 +41,10 @@ export async function handler(event) {
     if (method === "GET" && path === "/admin/products") {
       checkAdmin(event);
       return json(200, await listProducts(document));
+    }
+    if (method === "GET" && path === "/admin/orders") {
+      checkAdmin(event);
+      return json(200, await listOrders(document));
     }
     if (method === "POST" && path === "/admin/batch") {
       checkAdmin(event);

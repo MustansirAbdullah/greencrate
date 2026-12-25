@@ -1,171 +1,181 @@
 # GreenCrate
 
-Serverless grocery store that cuts food waste with expiry-based discounts.
-CA4 project, Introduction to Cloud Computing.
+A grocery store on AWS that lowers the price of each batch as its expiry date gets closer. It was built as a five-person group project for Introduction to Cloud Computing at Symbiosis International University, Dubai.
 
-**Live site:** https://d3rc5k63hs08o6.cloudfront.net
+It ran on AWS in December 2026 and is now being retired, so this page is the record of what it did and how it worked.
 
-## The idea
+[![An Eco-Saver loaf is added alone and checkout stays locked, then Fresh items unlock it](docs/images/walkthrough.gif)](docs/walkthrough.mp4)
 
-Stores receive the same product in batches with different expiry dates, and staff cannot re-price every batch every day. GreenCrate does it automatically:
+**[Watch the full walkthrough](docs/walkthrough.mp4)** (82 seconds, captioned, no sound)
 
-- Every batch is **Fresh** (full price) or **Eco-Saver** (discounted, short-dated).
-- Prices drop as the expiry date gets closer.
-- Expired batches disappear from the storefront.
-- To protect normal sales, Eco-Saver items unlock only when the basket has at least **AED 20.00 of Fresh items**.
-- Staff add new stock from an admin page (form or QR scan) and see customer orders on a dashboard.
-- The store manager gets a nightly email listing what is expired or about to expire.
+## The problem
 
-## Pricing rules
+Shops receive the same product in batches with different expiry dates. Customers take the freshest one, and nobody has time to re-price the rest every day, so older stock gets thrown away.
 
-| Days to expiry | Discount | Type |
-|---|---|---|
-| More than 3 | 0% | Fresh |
-| 3 | 20% | Eco-Saver |
-| 2 | 30% | Eco-Saver |
-| 1 | 60% | Eco-Saver |
-| 0 (expiry date reached) | hidden | Removed |
+GreenCrate works the price out from the expiry date every time someone opens the store. Nobody has to edit a price, and expired food disappears by itself.
 
-- Each batch can sell at most **8 units** at an Eco-Saver price.
-- The AED 20 rule is checked in the browser **and again on the server** at checkout.
-- Prices are stored in fils (AED x 100). "Today" is the Dubai date (UTC+4).
-- The discount is never stored. It is calculated from the expiry date on every catalog request.
+![Price of an AED 15.00 yogurt: full price until four days left, then 12.00, 10.50 and 6.00, then not for sale](docs/images/pricing.png)
 
-## Architecture
+Two rules stop the discounts from replacing normal sales:
 
-All serverless, in `eu-north-1` (Stockholm), built to stay inside the AWS Free Tier.
+- Discounted items, called Eco-Saver, can only be bought with at least **AED 20.00 of full-price Fresh items**.
+- Each batch sells at most **8 units** at a discount.
 
-| Service | Role |
+## The store
+
+![Storefront with Fresh and Eco-Saver prices on each product](docs/images/storefront.jpg)
+
+Each product card shows its Fresh and Eco-Saver batches with their own price and expiry date.
+
+| Checkout locked | Order placed |
 |---|---|
-| S3 + CloudFront | Hosts the website over HTTPS |
-| Lambda `GreenCrateApi` (Function URL, CORS on) | Catalog, checkout and admin API |
+| ![Basket with one Eco-Saver item and checkout disabled](docs/images/basket-locked.jpg) | ![Receipt after a successful order](docs/images/receipt.jpg) |
+| An Eco-Saver item on its own cannot be bought. | With enough Fresh items, the order goes through and stock drops. |
+
+## The staff side
+
+| Adding stock | Orders |
+|---|---|
+| ![A scanned QR code showing product, quantity and dates](docs/images/admin-scan.png) | ![Orders dashboard with totals and itemised orders](docs/images/orders.png) |
+| Staff type in a batch or scan its QR code. Nothing is saved until they confirm. | Every order with its items, savings and total, refreshed every 30 seconds. |
+
+At 00:05 each night the store manager gets an email listing what has expired and what is about to.
+
+![Expiry report email received on 5 December 2026](docs/images/expiry-email.png)
+
+## How it fits together
+
+![Architecture: browser to CloudFront and S3, browser to the API Lambda and DynamoDB, a nightly alerts Lambda to SNS, and deployment from GitHub Actions](docs/images/architecture.png)
+
+Everything is serverless and runs in `eu-north-1` (Stockholm). The code only runs when a request or the nightly schedule calls it.
+
+| Part | What it does |
+|---|---|
+| S3 and CloudFront | Hold and serve the three pages. The bucket is private and only CloudFront can read it. |
+| Lambda `GreenCrateApi` | Catalog, checkout and staff requests |
 | Lambda `GreenCrateAlerts` | Builds the nightly expiry report |
-| DynamoDB | Products, batches, orders (see the Database section) |
-| EventBridge Scheduler | Runs the alerts Lambda every night at 00:05 (Asia/Dubai) |
-| SNS | Emails the report to the store manager |
-| CloudWatch | Lambda logs and errors |
-| IAM | Execution roles for the Lambdas, and a limited deploy user for GitHub Actions |
-| GitHub Actions | Deploys the website and both Lambdas on every push to `main` |
+| DynamoDB | Products, batches and orders, with on-demand capacity |
+| EventBridge Scheduler and SNS | Start the report and email it |
+| CloudWatch | Logs from both functions |
+| GitHub Actions | Deployed the site and both functions on every push to `main` |
 
-## API
+The tables and the API function as they were in the AWS console:
 
-| Method | Path | Auth | What it does |
-|---|---|---|---|
-| GET | `/catalog` | none | Active products with priced batches |
-| POST | `/checkout` | none | Validates the basket, enforces the AED 20 rule, writes the order, reduces stock |
-| GET | `/admin/products` | `x-admin-key` | Product list for the admin form |
-| POST | `/admin/batch` | `x-admin-key` | Adds a stock batch |
-| GET | `/admin/orders` | `x-admin-key` | Latest 100 order receipts, newest first |
+![DynamoDB console listing the three GreenCrate tables](docs/images/aws-dynamodb.png)
 
-The admin password is the `ADMIN_PASSWORD` environment variable of `GreenCrateApi`. It is not in this repo. Lambda handlers: `api.handler` and `alerts.handler`.
+![Lambda console showing the function URL and CORS settings](docs/images/aws-lambda.png)
 
-## Pages
+## What happens at checkout
 
-| Page | Purpose |
+The browser applies the rules so the customer gets quick feedback. The server applies them again, because anything in a browser can be changed.
+
+![Checkout checks in order, with the response for each failure](docs/images/checkout.png)
+
+The code is in [`checkout.mjs`](backend/checkout.mjs) and [`pricing.mjs`](backend/pricing.mjs).
+
+## Problems we ran into
+
+**A saved discount goes out of date.** We store only the expiry date and calculate the discount on each request.
+
+**A double click could place two orders.** The browser creates one ID per checkout. If the same ID arrives again, the server returns the first receipt instead of saving another order.
+
+**Two customers can want the last item.** The order and the stock change are written in one transaction, which fails if the stock moved after it was read.
+
+**Midnight in Dubai is not midnight on AWS.** Lambda runs on UTC, so both functions work out today's date for UTC+4, and the schedule uses the Asia/Dubai time zone.
+
+**The first automatic deployment broke the store.** The functions still pointed at `index.handler` after the files were renamed. The CloudWatch logs showed the missing module, and changing the handlers to `api.handler` and `alerts.handler` fixed it.
+
+## What was tested
+
+These rules were checked against the backend code in this repository, running with a local DynamoDB. The checks are not part of the repository.
+
+| Case | Result |
 |---|---|
-| `index.html` | Customer storefront: browse Fresh and Eco-Saver batches, basket, checkout |
-| `admin.html` | Staff page: add a batch by form or by scanning a QR code (the scan fills the form, staff confirm before saving) |
-| `orders.html` | Staff dashboard: live customer orders with totals. Approve and Cancel buttons are a **UI preview only** (they show a message and grey out a card in the browser, nothing is saved) |
-| `qr-generator.html` | Demo tool: makes batch QR codes for each expiry tier. Never touches AWS |
+| 3, 2 and 1 days left | 20%, 30% and 60% off |
+| More than 3 days left | Full price |
+| Expiry date reached | Hidden from the store |
+| Eco-Saver with no Fresh items | Rejected, 422 |
+| Eco-Saver with AED 20.00 or more of Fresh | Order placed |
+| Same order sent twice | One order, same receipt |
+| Same order ID with a different basket | Rejected, 409 |
+| More units than in stock | Rejected, 409 |
+| Price changed in the browser | Rejected, 409 |
+| Nine Eco-Saver units from one batch | Rejected, 409 |
+| Wrong staff password | Rejected, 401 |
+| New batch with a past expiry date | Rejected, 400 |
 
-Batch QR format: `GC1|product-id|quantity|expiry|production` (production date optional), for example `GC1|olive-oil|24|2026-12-14|2026-12-04`.
+## Limitations
 
-## Project structure
+- Approve and Cancel on the orders page only change what is on screen. Saving them needs an order status, and cancelling would have to return the stock.
+- Staff share one password. Separate accounts would be the next step.
+- There is no online payment. Orders are for pickup.
+- The API reads whole tables, which suits 8 products but not a large shop.
+
+## Reference
+
+<details>
+<summary>API</summary>
+
+| Method | Path | Staff password | Purpose |
+|---|---|---|---|
+| GET | `/catalog` | No | Products with priced batches |
+| POST | `/checkout` | No | Check the basket, save the order, reduce stock |
+| GET | `/admin/products` | Yes | Products for the stock form |
+| POST | `/admin/batch` | Yes | Add a batch |
+| GET | `/admin/orders` | Yes | Latest 100 orders |
+
+The staff password is sent in the `x-admin-key` header and compared with the `ADMIN_PASSWORD` environment variable. It was never stored in this repository.
+
+</details>
+
+<details>
+<summary>Database</summary>
+
+Prices are whole numbers in fils (AED x 100).
+
+| Table | Key | Fields |
+|---|---|---|
+| `GreenCrateProducts` | `id` | `name`, `category`, `description`, `unit`, `image`, `basePriceCents`, `rank` |
+| `GreenCrateBatches` | `id` | `productId`, `quantity`, `expiryDate`, `productionDate` (optional), `ecoSold` |
+| `GreenCrateOrders` | `requestId` | `fingerprint` (the basket that was sent), `receipt` (items, totals, pickup name, time) |
+
+</details>
+
+<details>
+<summary>Batch QR codes</summary>
+
+`GC1|product|quantity|expiry|production`, for example `GC1|olive-oil|24|2026-12-14|2026-12-04`. The production date is optional.
+
+</details>
+
+<details>
+<summary>Files</summary>
 
 ```
-greencrate/
-├── .github/workflows/deploy.yml   Deployment pipeline
-├── frontend/
-│   ├── index.html                 Storefront markup
-│   ├── style.css                  Storefront styles
-│   ├── script.js                  Storefront logic, calls the API
-│   ├── admin.html                 Add stock (form + QR scan)
-│   ├── orders.html                Orders dashboard
-│   └── qr-generator.html          Demo QR codes
-├── backend/
-│   ├── api.mjs                    Request router
-│   ├── pricing.mjs                Discount tiers, expiry and basket rules
-│   ├── checkout.mjs               Order placement and stock updates
-│   ├── admin.mjs                  Admin auth, batch creation, order listing
-│   └── dynamodb.mjs               DynamoDB client and helpers
-├── alerts/
-│   └── alerts.mjs                 Nightly expiry report
-└── README.md
+frontend/   index.html, style.css, script.js   storefront
+            admin.html                         add stock
+            orders.html                        orders dashboard
+backend/    api.mjs                            request routing
+            pricing.mjs                        discounts and basket rules
+            checkout.mjs                       orders and stock
+            admin.mjs                          staff actions
+            dynamodb.mjs                       database access
+alerts/     alerts.mjs                         nightly report
+docs/       images and walkthrough video
 ```
 
-## Deployment
+</details>
 
-Every push to `main` runs `.github/workflows/deploy.yml`, which:
+<details>
+<summary>Running it on AWS again</summary>
 
-1. Syncs `frontend/` to the S3 bucket.
-2. Invalidates the CloudFront cache.
-3. Zips `backend/` and `alerts/` and updates `GreenCrateApi` and `GreenCrateAlerts`.
+1. Create the three DynamoDB tables and add products and batches.
+2. Create `GreenCrateApi` (Node.js, handler `api.handler`) with a Function URL, the `ADMIN_PASSWORD` variable, and CORS allowing the `content-type` and `x-admin-key` headers.
+3. Create `GreenCrateAlerts` (handler `alerts.handler`), an SNS topic with an email subscription, and an EventBridge schedule of `5 0 * * ? *` in Asia/Dubai.
+4. Create a private S3 bucket behind CloudFront.
+5. Replace the API address in `script.js`, `admin.html` and `orders.html`, the topic in `alerts.mjs`, and the bucket and distribution in `deploy.yml`.
+6. Add `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` as repository secrets, then turn on the deploy workflow, which is currently disabled.
 
-AWS credentials come from GitHub repository secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) belonging to an IAM user limited to the site bucket, the CloudFront distribution and the two functions. Edit code in GitHub, not in the Lambda console, because the next push overwrites console edits.
+</details>
 
-## Database
-
-Three DynamoDB tables (on-demand). Prices are in fils (AED x 100). The discount is never stored.
-
-**GreenCrateProducts** (partition key `id`, 8 items)
-
-| Attribute | Type | Notes |
-|---|---|---|
-| `id` | String | Slug, e.g. `olive-oil` |
-| `name`, `category`, `description`, `unit`, `image` | String | Display fields. Categories: Bakery, Dairy, Produce, Drinks, Snacks, Pantry |
-| `basePriceCents` | Number | Full price, e.g. `3200` = AED 32.00 |
-| `rank` | Number | Sort order in the catalog |
-
-**GreenCrateBatches** (partition key `id`)
-
-| Attribute | Type | Notes |
-|---|---|---|
-| `id` | String | Product prefix + number, e.g. `WM-102` |
-| `productId` | String | Links to `GreenCrateProducts.id` |
-| `quantity` | Number | Units left |
-| `expiryDate` | String | `YYYY-MM-DD` (Dubai date) |
-| `productionDate` | String | Optional |
-| `ecoSold` | Number | Units sold at an Eco-Saver price (cap 8) |
-
-New batch IDs come from the admin route: the product's existing prefix, then the highest number + 1. The write is conditional, so an existing batch is never overwritten.
-
-**GreenCrateOrders** (partition key `requestId`)
-
-| Attribute | Type | Notes |
-|---|---|---|
-| `requestId` | String | 32-character hex ID made by the browser per checkout, so a double click cannot create two orders |
-| `fingerprint` | String | Identifies the basket. Reusing a `requestId` with a changed basket is rejected (409) |
-| `receipt` | Map | `id`, `placedAt`, `pickupName`, `lines[]` (batch, product, mode, quantity, price), `units`, `totalCents`, `savingsCents`, `freshCents` |
-
-Relationships: `Products.id` to `Batches.productId`, and `Batches.id` to `Orders.receipt.lines[].batchId`. Tables are small, so the API uses scans.
-
-## Setup (summary)
-
-1. Create the three DynamoDB tables from the Database section and add products and batches.
-2. Create `GreenCrateApi` (Node.js, handler `api.handler`) with a Function URL, CORS allowing the `content-type` and `x-admin-key` headers, and the `ADMIN_PASSWORD` variable.
-3. Create `GreenCrateAlerts` (handler `alerts.handler`), an SNS topic with an email subscription, and an EventBridge schedule `5 0 * * ? *` in `Asia/Dubai`.
-4. Create the S3 bucket and CloudFront distribution, add the repository secrets, and push to `main`.
-
-## Test plan
-
-| Area | Test | Expected |
-|---|---|---|
-| Pricing | Batches at 4, 3, 2, 1 and 0 days to expiry | 0%, 20%, 30%, 60%, hidden |
-| Basket rule | Eco-Saver with less than AED 20 Fresh | Rejected |
-| Basket rule | Eco-Saver with AED 20 or more Fresh | Order placed |
-| Checkout | Place an order | Row appears in `GreenCrateOrders`, batch stock goes down |
-| Stock | Order more than available | Rejected |
-| Eco cap | Buy past 8 Eco-Saver units in one batch | Rejected |
-| Admin | Wrong password | 401, nothing loads |
-| Admin | Valid batch | Appears in `GreenCrateBatches` and in the store |
-| Admin | Past expiry date | Rejected |
-| QR | Scan a generated code | Form fills, nothing saved until confirmed |
-| Orders | Open the dashboard | Real orders and totals match the database |
-| Alerts | Scheduled run | Email arrives, CloudWatch log is clean |
-| Deployment | Push to `main` | Workflow turns green, change is live |
-
-## Known limitations and future work
-
-- Approve and Cancel on the orders dashboard are not connected to the database. A real version needs an order status in DynamoDB, and cancelling must return stock.
-- The admin pages use one shared password, not individual accounts .
-- Possible additions: barcode lookup per product, CSV upload of batches, emailed HTML reports through SES.
+The walkthrough and store screenshots show the code in this repository running locally with sample stock and made-up orders. The email and AWS console images are from the live deployment.

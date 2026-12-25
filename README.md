@@ -4,9 +4,9 @@ A grocery store on AWS that lowers the price of each batch as its expiry date ge
 
 It ran on AWS in December 2026 and is now being retired, so this page is the record of what it did and how it worked.
 
-[![An Eco-Saver loaf is added alone and checkout stays locked, then Fresh items unlock it](docs/images/walkthrough.gif)](docs/walkthrough.mp4)
+![Walkthrough: browsing batches, the basket rule, checkout, scanning in stock, the orders dashboard and the nightly email](docs/images/walkthrough.gif)
 
-**[Watch the full walkthrough](docs/walkthrough.mp4)** (82 seconds, captioned, no sound)
+The walkthrough above runs for 82 seconds and has no sound. [Download the sharper video](docs/walkthrough.mp4?raw=true) (MP4, 5.7 MB).
 
 ## The problem
 

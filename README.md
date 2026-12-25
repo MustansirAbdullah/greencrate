@@ -4,7 +4,7 @@ A grocery store on AWS that lowers the price of each batch as its expiry date ge
 
 
 
-![Walkthrough: browsing batches, the basket rule, checkout, scanning in stock, the orders dashboard and the nightly email](docs/images/walkthrough.mp4)
+![Walkthrough: browsing batches, the basket rule, checkout, scanning in stock, the orders dashboard and the nightly email](docs/walkthrough.mp4)
 
 ## The problem
 

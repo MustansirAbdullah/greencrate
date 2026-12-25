@@ -1,18 +1,16 @@
 # GreenCrate
 
-A grocery store on AWS that lowers the price of each batch as its expiry date gets closer. It was built as a five-person group project for Introduction to Cloud Computing at Symbiosis International University, Dubai.
+A grocery store on AWS that lowers the price of each batch as its expiry date gets closer.
 
-It ran on AWS in December 2026 and is now being retired, so this page is the record of what it did and how it worked.
+
 
 ![Walkthrough: browsing batches, the basket rule, checkout, scanning in stock, the orders dashboard and the nightly email](docs/images/walkthrough.gif)
 
-The walkthrough above runs for 82 seconds and has no sound. [Download the sharper video](docs/walkthrough.mp4?raw=true) (MP4, 5.7 MB).
-
 ## The problem
 
-Shops receive the same product in batches with different expiry dates. Customers take the freshest one, and nobody has time to re-price the rest every day, so older stock gets thrown away.
+Shops receive the same product in batches with different expiry dates. Customers can choose the freshest one or a 'near-expiry' item at lower cost.
 
-GreenCrate works the price out from the expiry date every time someone opens the store. Nobody has to edit a price, and expired food disappears by itself.
+GreenCrate works the price out from the expiry date automatically without employee intervention.
 
 ![Price of an AED 15.00 yogurt: full price until four days left, then 12.00, 10.50 and 6.00, then not for sale](docs/images/pricing.png)
 
@@ -178,4 +176,3 @@ docs/       images and walkthrough video
 
 </details>
 
-The walkthrough and store screenshots show the code in this repository running locally with sample stock and made-up orders. The email and AWS console images are from the live deployment.
